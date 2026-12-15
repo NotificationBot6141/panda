@@ -1,12 +1,11 @@
-HTML
 <!DOCTYPE html>
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>팬더티비 앱 연결</title>
+  <title>팬더티비 라이브 연결 중...</title>
   <meta property="og:title" content="팬더티비 실시간 방송 바로가기">
-  <meta property="og:description" content="터치하면 팬더티비 앱으로 연결됩니다.">
+  <meta property="og:description" content="터치하면 실시간 라이브 방송으로 바로 이동합니다.">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -17,116 +16,69 @@ HTML
       align-items: center;
       justify-content: center;
       min-height: 100vh;
-      padding: 18px;
+      padding: 20px;
     }
     .card {
       width: 100%;
-      max-width: 390px;
+      max-width: 360px;
       background: #1e2026;
       border-radius: 16px;
-      padding: 24px 18px;
+      padding: 26px 20px;
       text-align: center;
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
     }
     h1 { font-size: 18px; margin-bottom: 8px; }
-    p { font-size: 13px; color: #adb5bd; line-height: 1.5; margin-bottom: 16px; }
+    p { font-size: 13px; color: #adb5bd; line-height: 1.5; margin-bottom: 20px; }
     .btn {
       display: block;
       width: 100%;
-      padding: 13px 14px;
+      padding: 14px 16px;
       border-radius: 10px;
-      font-size: 14px;
+      font-size: 15px;
       font-weight: 600;
-      margin-bottom: 9px;
+      margin-bottom: 10px;
       cursor: pointer;
       border: none;
-      text-align: center;
     }
     .btn-primary { background: #ff4d79; color: #ffffff; }
     .btn-secondary { background: #2c2f38; color: #dee2e6; }
-    .test-box {
-      display: none;
-      margin-top: 14px;
-      padding-top: 14px;
-      border-top: 1px solid #323642;
-      text-align: left;
-    }
-    .test-title {
-      font-size: 13px;
-      font-weight: 700;
-      color: #ffd43b;
-      margin-bottom: 8px;
-    }
-    .btn-cand {
-      display: block;
-      width: 100%;
-      padding: 10px 12px;
-      border-radius: 8px;
-      background: #282c37;
-      color: #e9ecef;
-      border: 1px solid #3b4050;
-      font-size: 12px;
-      text-align: left;
-      margin-bottom: 7px;
-      cursor: pointer;
-      word-break: break-all;
-    }
-    .cmd-hint {
-      display: none;
-      margin-top: 8px;
-      padding: 10px;
-      border-radius: 8px;
-      background: #14161b;
-      color: #69db7c;
-      font-size: 12px;
-      word-break: break-all;
-      line-height: 1.45;
-    }
   </style>
 </head>
 <body>
   <div class="card">
-    <h1 id="titleText">팬더티비 앱을 여는 중입니다</h1>
-    <p id="descText">자동으로 방송에 진입하지 않으면 아래 버튼을 눌러 주세요.</p>
-    <button id="btnApp" class="btn btn-primary" type="button">팬더티비 앱으로 열기</button>
-    <button id="btnDebugToggle" class="btn btn-secondary" type="button">스킴 후보 1~8번 직접 테스트</button>
-    <button id="btnWeb" class="btn btn-secondary" type="button">웹브라우저로 시청하기</button>
-
-    <div id="testBox" class="test-box">
-      <div class="test-title">생방송 중인 BJ로 번호를 눌러 바로 입장되는 항목을 찾으세요:</div>
-      <div id="candList"></div>
-      <div id="cmdHint" class="cmd-hint"></div>
-    </div>
+    <h1>실시간 방송으로 이동 중입니다</h1>
+    <p>자동으로 열리지 않으면 아래 버튼을 선택해 주세요.</p>
+    <button id="btnApp" class="btn btn-primary" type="button">팬더티비 앱으로 방송 열기</button>
+    <button id="btnInAppWeb" class="btn btn-secondary" type="button">현재 인앱 화면에서 바로 시청</button>
   </div>
 
   <script>
     (function () {
-      // 안드로이드 구글플레이 공식 패키지명 및 기본 후보 스킴
-      var ANDROID_PKG = "kr.co.pandatv.player";
-      var DEFAULT_TPL = "pandalive://play?userId={id}";
+      // 기본 호출 규격 ('!앱스킴설정'으로 등록한 tpl 파라미터가 있으면 최우선 적용)
+      var DEFAULT_TPL = "pandalive://play?userId={id}&userIdx={idx}&code={code}";
 
       var params = new URLSearchParams(window.location.search);
-      var rawId = (params.get("id") || "").trim();
-      var bjId = rawId.replace(/[^a-zA-Z0-9._-]/g, "");
+      var bjId = (params.get("id") || "").trim().replace(/[^a-zA-Z0-9._-]/g, "");
+      var userIdx = (params.get("idx") || "").trim().replace(/[^0-9]/g, "");
+      var mediaCode = (params.get("code") || "").trim().replace(/[^a-zA-Z0-9._-]/g, "");
       var urlTpl = (params.get("tpl") || "").trim();
-      var stayStep = params.get("stay") || "";
-      var isDebug = params.get("debug") === "1";
 
       var encId = encodeURIComponent(bjId);
-      var webUrl = bjId
+      var encIdx = encodeURIComponent(userIdx);
+      var encCode = encodeURIComponent(mediaCode);
+
+      // 앱 미설치 또는 스킴 불일치 시 스토어 대신 진입할 특정 라이브 방송 주소
+      var liveWebUrl = bjId
         ? "https://www.pandalive.co.kr/live/play/" + encId
         : "https://www.pandalive.co.kr/";
-      var mobileWebUrl = bjId
-        ? "https://m.pandalive.co.kr/live/play/" + encId
-        : "https://m.pandalive.co.kr/";
 
       var ua = navigator.userAgent || "";
       var isAndroid = /Android/i.test(ua);
       var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
       var isKakao = /KAKAOTALK/i.test(ua);
 
-      if (!isAndroid && !isIOS && !isDebug) {
-        window.location.replace(webUrl);
+      if (!isAndroid && !isIOS) {
+        window.location.replace(liveWebUrl);
         return;
       }
 
@@ -136,24 +88,27 @@ HTML
         return /^[a-z][a-z0-9+.-]*:\/\//i.test(t);
       }
 
-      // '안드로이드용스킴|iOS용스킴' 분리 입력 지원
-      var rawAndTpl = DEFAULT_TPL;
-      var rawIosTpl = DEFAULT_TPL;
+      // '안드로이드용스킴|iOS용스킴' 분리 지정 지원
+      var andTpl = DEFAULT_TPL;
+      var iosTpl = DEFAULT_TPL;
       if (urlTpl) {
-        var splitIdx = urlTpl.indexOf("|");
-        if (splitIdx !== -1) {
-          var pAnd = urlTpl.substring(0, splitIdx).trim();
-          var pIos = urlTpl.substring(splitIdx + 1).trim();
-          if (isSafeTpl(pAnd)) rawAndTpl = pAnd;
-          if (isSafeTpl(pIos)) rawIosTpl = pIos;
+        var bar = urlTpl.indexOf("|");
+        if (bar !== -1) {
+          var left = urlTpl.substring(0, bar).trim();
+          var right = urlTpl.substring(bar + 1).trim();
+          if (isSafeTpl(left)) andTpl = left;
+          if (isSafeTpl(right)) iosTpl = right;
         } else if (isSafeTpl(urlTpl)) {
-          rawAndTpl = urlTpl;
-          rawIosTpl = urlTpl;
+          andTpl = urlTpl;
+          iosTpl = urlTpl;
         }
       }
 
-      function fillId(tpl) {
-        return bjId ? tpl.split("{id}").join(encId) : tpl.replace(/\/?\{id\}/g, "");
+      function fillPlaceholders(tpl) {
+        return tpl
+          .split("{id}").join(encId)
+          .split("{idx}").join(encIdx)
+          .split("{code}").join(encCode);
       }
 
       function closeKakaoInApp() {
@@ -170,17 +125,10 @@ HTML
           if (isKakao && isAndroid) {
             setTimeout(closeKakaoInApp, 250);
           }
-        } else if (appOpened && isKakao && !isDebug) {
+        } else if (appOpened && isKakao) {
           closeKakaoInApp();
         }
       });
-
-      function buildStayUrl(stepNum) {
-        return window.location.origin + window.location.pathname
-          + "?id=" + encId
-          + (urlTpl ? "&tpl=" + encodeURIComponent(urlTpl) : "")
-          + "&stay=" + stepNum;
-      }
 
       function intentToIosScheme(intentUrl) {
         var idx = intentUrl.indexOf("#Intent;");
@@ -191,123 +139,68 @@ HTML
         return (m && m[1]) ? (m[1] + "://" + pathPart) : "";
       }
 
-      function toAndroidIntent(targetUrl, fallbackUrl, withDefaultPkg) {
+      // 안드로이드 Intent 조립: 스킴 실패 시 스토어가 아닌 카톡 인앱 라이브 방송(liveWebUrl)으로 즉시 진입
+      function toAndroidIntent(targetUrl) {
         if (/^intent:\/\//i.test(targetUrl)) {
           var cleaned = targetUrl.replace(/;S\.browser_fallback_url=[^;#]*/gi, "");
-          if (fallbackUrl && /;end$/i.test(cleaned)) {
-            cleaned = cleaned.replace(/;end$/i, ";S.browser_fallback_url=" + encodeURIComponent(fallbackUrl) + ";end");
+          if (/;end$/i.test(cleaned)) {
+            return cleaned.replace(/;end$/i, ";S.browser_fallback_url=" + encodeURIComponent(liveWebUrl) + ";end");
           }
           return cleaned;
         }
 
         var match = targetUrl.match(/^([a-z][a-z0-9+.-]*):\/\/(.*)$/i);
         if (!match) return "";
-        var scheme = match[1];
-        var body = match[2] || "";
-        var pkgPart = withDefaultPkg ? (";package=" + ANDROID_PKG) : "";
-        var fbPart = fallbackUrl ? (";S.browser_fallback_url=" + encodeURIComponent(fallbackUrl)) : "";
-        return "intent://" + body
-          + "#Intent;scheme=" + scheme
+        return "intent://" + (match[2] || "")
+          + "#Intent;scheme=" + match[1]
           + ";action=android.intent.action.VIEW"
           + ";category=android.intent.category.BROWSABLE"
-          + pkgPart
-          + fbPart
+          + ";S.browser_fallback_url=" + encodeURIComponent(liveWebUrl)
           + ";end";
       }
 
-      function openWebFallback() {
-        if (isKakao) {
-          window.location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(mobileWebUrl);
-        } else {
-          window.location.href = mobileWebUrl;
-        }
+      function enterLiveInCurrentWeb() {
+        window.location.replace(liveWebUrl);
       }
 
-      function executeTargetTpl(andTplStr, iosTplStr, fallbackStep) {
+      function launchLive() {
         if (isAndroid) {
-          var filledAnd = fillId(andTplStr);
-          if (/^https?:\/\//i.test(filledAnd) && !/pandalive\.co\.kr/i.test(filledAnd)) {
-            window.location.href = filledAnd;
+          var targetAnd = fillPlaceholders(andTpl);
+          if (/^https?:\/\//i.test(targetAnd)) {
+            window.location.replace(targetAnd);
             return;
           }
-          var fbUrl = fallbackStep ? buildStayUrl(fallbackStep) : buildStayUrl("2");
-          var usePkg = /^https?:\/\//i.test(filledAnd);
-          var intentUri = toAndroidIntent(filledAnd, fbUrl, usePkg);
-          if (intentUri) window.location.href = intentUri;
+          var intentUri = toAndroidIntent(targetAnd);
+          if (intentUri) {
+            window.location.href = intentUri;
+          } else {
+            enterLiveInCurrentWeb();
+          }
           return;
         }
 
         if (isIOS) {
-          var filledIos = fillId(iosTplStr);
-          if (/^intent:\/\//i.test(filledIos)) {
-            filledIos = intentToIosScheme(filledIos) || filledIos;
+          var targetIos = fillPlaceholders(iosTpl);
+          if (/^intent:\/\//i.test(targetIos)) {
+            targetIos = intentToIosScheme(targetIos) || targetIos;
           }
-          window.location.href = filledIos;
+          if (/^https?:\/\//i.test(targetIos)) {
+            window.location.replace(targetIos);
+            return;
+          }
+          window.location.href = targetIos;
+          setTimeout(function () {
+            if (!appOpened && !document.hidden) {
+              enterLiveInCurrentWeb();
+            }
+          }, 1300);
         }
       }
 
-      // 스마트폰에서 바로 눌러보고 확인하는 후보 스킴 8종
-      var candidates = [
-        { label: "1) pandalive://play?userId={id}", tpl: "pandalive://play?userId={id}" },
-        { label: "2) pandalive://live?userId={id}", tpl: "pandalive://live?userId={id}" },
-        { label: "3) pandalive://live/play?userId={id}", tpl: "pandalive://live/play?userId={id}" },
-        { label: "4) pandalive://watch?userId={id}", tpl: "pandalive://watch?userId={id}" },
-        { label: "5) pandalive://open?url=모바일방송주소", tpl: "pandalive://open?url=https%3A%2F%2Fm.pandalive.co.kr%2Flive%2Fplay%2F{id}" },
-        { label: "6) pandatv://play?userId={id} (구형 스킴)", tpl: "pandatv://play?userId={id}" },
-        { label: "7) pandatv://live/play/{id} (구형 경로)", tpl: "pandatv://live/play/{id}" },
-        { label: "8) 안드로이드 패키지 앱링크 직결 (kr.co.pandatv.player)", tpl: "intent://m.pandalive.co.kr/live/play/{id}#Intent;scheme=https;package=kr.co.pandatv.player;end" }
-      ];
+      document.getElementById("btnApp").addEventListener("click", launchLive);
+      document.getElementById("btnInAppWeb").addEventListener("click", enterLiveInCurrentWeb);
 
-      var testBox = document.getElementById("testBox");
-      var candList = document.getElementById("candList");
-      var cmdHint = document.getElementById("cmdHint");
-
-      candidates.forEach(function (item) {
-        var b = document.createElement("button");
-        b.type = "button";
-        b.className = "btn-cand";
-        b.textContent = item.label;
-        b.addEventListener("click", function () {
-          cmdHint.style.display = "block";
-          cmdHint.textContent = "이 버튼으로 방송방까지 바로 들어가지면 카톡방에 아래 명령어를 입력하세요:\n!앱스킴설정 " + item.tpl;
-          executeTargetTpl(item.tpl, item.tpl, "");
-        });
-        candList.appendChild(b);
-      });
-
-      document.getElementById("btnApp").addEventListener("click", function () {
-        executeTargetTpl(rawAndTpl, rawIosTpl, "2");
-      });
-      document.getElementById("btnDebugToggle").addEventListener("click", function () {
-        testBox.style.display = (testBox.style.display === "block") ? "none" : "block";
-      });
-      document.getElementById("btnWeb").addEventListener("click", openWebFallback);
-
-      if (isDebug || stayStep === "2") {
-        document.getElementById("titleText").textContent = isDebug
-          ? "팬더티비 딥링크 스킴 테스트"
-          : "앱 스킴 확인이 필요합니다";
-        document.getElementById("descText").textContent =
-          "현재 BJ(" + (bjId || "미지정") + ")가 생방송 중일 때 아래 1~8번을 눌러 방송방으로 바로 들어가는 번호를 확인하세요.";
-        testBox.style.display = "block";
-        return;
-      }
-
-      // 안드로이드 1차 커스텀 스킴 불일치(stay=1) 시 웹으로 튕기지 않고 공식 패키지(kr.co.pandatv.player) 앱링크 2차 시도
-      if (isAndroid && stayStep === "1") {
-        var pkgAppLink = "intent://m.pandalive.co.kr/live/play/" + encId
-          + "#Intent;scheme=https"
-          + ";action=android.intent.action.VIEW"
-          + ";category=android.intent.category.BROWSABLE"
-          + ";package=" + ANDROID_PKG
-          + ";S.browser_fallback_url=" + encodeURIComponent(buildStayUrl("2"))
-          + ";end";
-        window.location.href = pkgAppLink;
-        return;
-      }
-
-      // 최초 진입 시 등록된 스킴(미등록 시 pandalive://play?userId={id}) 자동 실행
-      executeTargetTpl(rawAndTpl, rawIosTpl, "1");
+      launchLive();
     })();
   </script>
 </body>
