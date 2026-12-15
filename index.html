@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>팬더티비 앱 연결 중...</title>
+  <meta property="og:title" content="팬더티비 실시간 방송 바로가기">
+  <meta property="og:description" content="터치하면 팬더티비 앱으로 자동 연결됩니다.">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
+      background: #121316;
+      color: #f1f3f5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 24px;
+    }
+    .card {
+      width: 100%;
+      max-width: 360px;
+      background: #1e2026;
+      border-radius: 16px;
+      padding: 28px 22px;
+      text-align: center;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    }
+    h1 { font-size: 18px; margin-bottom: 10px; }
+    p { font-size: 14px; color: #adb5bd; line-height: 1.5; margin-bottom: 22px; }
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 13px 16px;
+      border-radius: 10px;
+      text-decoration: none;
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 10px;
+      cursor: pointer;
+      border: none;
+    }
+    .btn-primary { background: #ff4d79; color: #ffffff; }
+    .btn-secondary { background: #2c2f38; color: #dee2e6; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>팬더티비 앱을 여는 중입니다</h1>
+    <p>자동으로 앱이 켜지지 않으면 아래 버튼을 눌러 주세요.</p>
+    <button id="btnApp" class="btn btn-primary" type="button">팬더티비 앱으로 열기</button>
+    <button id="btnWeb" class="btn btn-secondary" type="button">외부 브라우저로 시청하기</button>
+  </div>
+
+  <script>
+    (function () {
+      // ★ 1. 팬더티비 앱 딥링크 스킴 및 경로 규칙 ({id} 위치에 BJ 아이디 자동 삽입)
+      // '앱으로 보기' 버튼에서 확인한 스킴/경로가 다르면 아래 두 줄만 수정하세요.
+      var APP_SCHEME = "pandalive";
+      var APP_PATH_TEMPLATE = "live/play/{id}";
+
+      // ★ 2. 안드로이드 패키지명 (빈 문자열 유지 권장: 플레이스토어판 + 풀버전 APK 모두 호환)
+      var ANDROID_PACKAGE = "";
+
+      var params = new URLSearchParams(window.location.search);
+      var rawId = (params.get("id") || "").trim();
+      var bjId = rawId.replace(/[^a-zA-Z0-9._-]/g, "");
+
+      var webUrl = bjId
+        ? "https://www.pandalive.co.kr/live/play/" + encodeURIComponent(bjId)
+        : "https://www.pandalive.co.kr/";
+
+      var appPath = bjId
+        ? APP_PATH_TEMPLATE.split("{id}").join(encodeURIComponent(bjId))
+        : "";
+
+      var ua = navigator.userAgent || "";
+      var isAndroid = /Android/i.test(ua);
+      var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      var isKakao = /KAKAOTALK/i.test(ua);
+
+      // PC 카카오톡에서 클릭한 경우 대기 없이 웹 생방송으로 즉시 이동
+      if (!isAndroid && !isIOS) {
+        window.location.replace(webUrl);
+        return;
+      }
+
+      var appOpened = false;
+
+      // 앱 전환에 성공해 화면이 백그라운드로 넘어가면 카카오톡 빈 인앱 브라우저 자동 종료
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) {
+          appOpened = true;
+          if (isKakao && isAndroid) {
+            window.location.href = "kakaotalk://inappbrowser/close";
+          }
+        } else if (appOpened && isKakao) {
+          window.location.href = isAndroid
+            ? "kakaotalk://inappbrowser/close"
+            : "kakaotalk://web/close";
+        }
+      });
+
+      function openExternalBrowser() {
+        if (isKakao) {
+          window.location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(webUrl);
+          if (isAndroid) {
+            setTimeout(function () {
+              window.location.href = "kakaotalk://inappbrowser/close";
+            }, 600);
+          }
+        } else {
+          window.location.href = webUrl;
+        }
+      }
+
+      function launchApp() {
+        if (!APP_SCHEME) {
+          openExternalBrowser();
+          return;
+        }
+
+        if (isAndroid) {
+          var pkgPart = ANDROID_PACKAGE ? ";package=" + ANDROID_PACKAGE : "";
+          var fallbackPart = ";S.browser_fallback_url=" + encodeURIComponent(webUrl);
+          var intentUrl = "intent://" + appPath
+            + "#Intent;scheme=" + APP_SCHEME
+            + ";action=android.intent.action.VIEW"
+            + ";category=android.intent.category.BROWSABLE"
+            + pkgPart
+            + fallbackPart
+            + ";end";
+          window.location.href = intentUrl;
+          return;
+        }
+
+        if (isIOS) {
+          window.location.href = APP_SCHEME + "://" + appPath;
+          setTimeout(function () {
+            if (!appOpened && !document.hidden) {
+              openExternalBrowser();
+            }
+          }, 1500);
+        }
+      }
+
+      document.getElementById("btnApp").addEventListener("click", launchApp);
+      document.getElementById("btnWeb").addEventListener("click", openExternalBrowser);
+
+      launchApp();
+    })();
+  </script>
+</body>
+</html>
