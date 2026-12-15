@@ -1,11 +1,12 @@
+HTML
 <!DOCTYPE html>
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>팬더티비 앱 연결 중...</title>
+  <title>팬더티비 앱 연결</title>
   <meta property="og:title" content="팬더티비 실시간 방송 바로가기">
-  <meta property="og:description" content="터치하면 팬더티비 앱으로 자동 연결됩니다.">
+  <meta property="og:description" content="터치하면 팬더티비 앱으로 연결됩니다.">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -16,25 +17,24 @@
       align-items: center;
       justify-content: center;
       min-height: 100vh;
-      padding: 24px;
+      padding: 20px;
     }
     .card {
       width: 100%;
       max-width: 360px;
       background: #1e2026;
       border-radius: 16px;
-      padding: 28px 22px;
+      padding: 26px 20px;
       text-align: center;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
     }
-    h1 { font-size: 18px; margin-bottom: 10px; }
-    p { font-size: 14px; color: #adb5bd; line-height: 1.5; margin-bottom: 22px; }
+    h1 { font-size: 18px; margin-bottom: 8px; }
+    p { font-size: 13px; color: #adb5bd; line-height: 1.5; margin-bottom: 20px; }
     .btn {
       display: block;
       width: 100%;
-      padding: 13px 16px;
+      padding: 14px 16px;
       border-radius: 10px;
-      text-decoration: none;
       font-size: 15px;
       font-weight: 600;
       margin-bottom: 10px;
@@ -48,39 +48,43 @@
 <body>
   <div class="card">
     <h1>팬더티비 앱을 여는 중입니다</h1>
-    <p>자동으로 앱이 켜지지 않으면 아래 버튼을 눌러 주세요.</p>
+    <p>자동으로 전환되지 않으면 아래 버튼을 눌러 주세요.</p>
     <button id="btnApp" class="btn btn-primary" type="button">팬더티비 앱으로 열기</button>
-    <button id="btnWeb" class="btn btn-secondary" type="button">외부 브라우저로 시청하기</button>
+    <button id="btnExt" class="btn btn-secondary" type="button">카톡 밖(외부 앱/브라우저)으로 열기</button>
   </div>
 
   <script>
     (function () {
-      // ★ 1. 팬더티비 앱 딥링크 스킴 및 경로 규칙 ({id} 위치에 BJ 아이디 자동 삽입)
-      // '앱으로 보기' 버튼에서 확인한 스킴/경로가 다르면 아래 두 줄만 수정하세요.
-      var APP_SCHEME = "pandalive";
-      var APP_PATH_TEMPLATE = "live/play/{id}";
-
-      // ★ 2. 안드로이드 패키지명 (빈 문자열 유지 권장: 플레이스토어판 + 풀버전 APK 모두 호환)
-      var ANDROID_PACKAGE = "";
+      // 기본 앱 호출 스킴 템플릿 (카톡에서 '!앱스킴설정' 등록 시 URL의 tpl 파라미터가 우선 적용됨)
+      var DEFAULT_TPL = "pandalive://live/play/{id}";
 
       var params = new URLSearchParams(window.location.search);
       var rawId = (params.get("id") || "").trim();
       var bjId = rawId.replace(/[^a-zA-Z0-9._-]/g, "");
+      var urlTpl = (params.get("tpl") || "").trim();
+      var isStay = params.get("stay") === "1";
 
       var webUrl = bjId
         ? "https://www.pandalive.co.kr/live/play/" + encodeURIComponent(bjId)
         : "https://www.pandalive.co.kr/";
 
-      var appPath = bjId
-        ? APP_PATH_TEMPLATE.split("{id}").join(encodeURIComponent(bjId))
-        : "";
+      function isSafeTpl(t) {
+        if (!t) return false;
+        if (/^(javascript|data|vbscript|file|blob|about):/i.test(t)) return false;
+        return /^[a-z][a-z0-9+.-]*:\/\//i.test(t);
+      }
+
+      var activeTpl = isSafeTpl(urlTpl) ? urlTpl : DEFAULT_TPL;
+      var filledTarget = bjId
+        ? activeTpl.split("{id}").join(encodeURIComponent(bjId))
+        : activeTpl.replace(/\/?\{id\}/g, "");
 
       var ua = navigator.userAgent || "";
       var isAndroid = /Android/i.test(ua);
       var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
       var isKakao = /KAKAOTALK/i.test(ua);
 
-      // PC 카카오톡에서 클릭한 경우 대기 없이 웹 생방송으로 즉시 이동
+      // PC 카카오톡에서 클릭 시 대기 없이 웹 생방송으로 즉시 이동
       if (!isAndroid && !isIOS) {
         window.location.replace(webUrl);
         return;
@@ -88,67 +92,131 @@
 
       var appOpened = false;
 
-      // 앱 전환에 성공해 화면이 백그라운드로 넘어가면 카카오톡 빈 인앱 브라우저 자동 종료
+      function closeKakaoInApp() {
+        if (!isKakao) return;
+        window.location.href = isAndroid
+          ? "kakaotalk://inappbrowser/close"
+          : "kakaotalk://web/close";
+      }
+
       document.addEventListener("visibilitychange", function () {
         if (document.hidden) {
           appOpened = true;
           if (isKakao && isAndroid) {
-            window.location.href = "kakaotalk://inappbrowser/close";
+            setTimeout(closeKakaoInApp, 200);
           }
         } else if (appOpened && isKakao) {
-          window.location.href = isAndroid
-            ? "kakaotalk://inappbrowser/close"
-            : "kakaotalk://web/close";
+          closeKakaoInApp();
         }
       });
 
-      function openExternalBrowser() {
+      // intent:// 문자열을 iOS용 scheme:// 문자열로 자동 변환
+      function intentToIosScheme(intentUrl) {
+        var idx = intentUrl.indexOf("#Intent;");
+        if (idx === -1) return "";
+        var pathPart = intentUrl.substring(9, idx);
+        var metaPart = intentUrl.substring(idx + 8);
+        var m = metaPart.match(/(?:^|;)scheme=([^;#]+)/i);
+        return (m && m[1]) ? (m[1] + "://" + pathPart) : "";
+      }
+
+      // 커스텀 스킴 또는 intent:// 주소를 안드로이드 표준 Intent URI로 조립
+      // (카톡 웹뷰 내부로 튕기지 않도록 fallback은 현재 실행 카드의 stay=1 주소로 고정)
+      function toAndroidIntent(targetUrl, fallbackUrl, stripPkg) {
+        if (/^intent:\/\//i.test(targetUrl)) {
+          var cleaned = targetUrl.replace(/;S\.browser_fallback_url=[^;#]*/gi, "");
+          if (stripPkg) {
+            cleaned = cleaned.replace(/;package=[^;#]*/gi, "");
+          }
+          if (fallbackUrl && /;end$/i.test(cleaned)) {
+            cleaned = cleaned.replace(/;end$/i, ";S.browser_fallback_url=" + encodeURIComponent(fallbackUrl) + ";end");
+          }
+          return cleaned;
+        }
+
+        var match = targetUrl.match(/^([a-z][a-z0-9+.-]*):\/\/(.*)$/i);
+        if (!match) return "";
+        var scheme = match[1];
+        var body = match[2] || "";
+        return "intent://" + body
+          + "#Intent;scheme=" + scheme
+          + ";action=android.intent.action.VIEW"
+          + ";category=android.intent.category.BROWSABLE"
+          + (fallbackUrl ? ";S.browser_fallback_url=" + encodeURIComponent(fallbackUrl) : "")
+          + ";end";
+      }
+
+      // 카카오톡 인앱 브라우저 강제 탈출 (OS 앱 링크 / 유니버설 링크 / 외부 크롬·사파리 호출)
+      function openOutsideKakao() {
+        if (isAndroid) {
+          var httpsBody = webUrl.replace(/^https?:\/\//i, "");
+          var httpsIntent = "intent://" + httpsBody
+            + "#Intent;scheme=https"
+            + ";action=android.intent.action.VIEW"
+            + ";category=android.intent.category.BROWSABLE"
+            + ";end";
+          window.location.href = httpsIntent;
+          if (isKakao) {
+            setTimeout(closeKakaoInApp, 600);
+          }
+          return;
+        }
+
         if (isKakao) {
           window.location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(webUrl);
-          if (isAndroid) {
-            setTimeout(function () {
-              window.location.href = "kakaotalk://inappbrowser/close";
-            }, 600);
-          }
         } else {
           window.location.href = webUrl;
         }
       }
 
-      function launchApp() {
-        if (!APP_SCHEME) {
-          openExternalBrowser();
-          return;
-        }
+      function launchApp(isManualTap) {
+        var stayBase = window.location.origin + window.location.pathname
+          + "?id=" + encodeURIComponent(bjId)
+          + (urlTpl ? "&tpl=" + encodeURIComponent(urlTpl) : "")
+          + "&stay=1";
 
         if (isAndroid) {
-          var pkgPart = ANDROID_PACKAGE ? ";package=" + ANDROID_PACKAGE : "";
-          var fallbackPart = ";S.browser_fallback_url=" + encodeURIComponent(webUrl);
-          var intentUrl = "intent://" + appPath
-            + "#Intent;scheme=" + APP_SCHEME
-            + ";action=android.intent.action.VIEW"
-            + ";category=android.intent.category.BROWSABLE"
-            + pkgPart
-            + fallbackPart
-            + ";end";
-          window.location.href = intentUrl;
+          // 수동 버튼 터치 시에는 패키지 제한(구글플레이 vs 풀버전 APK 충돌)을 해제해 호출
+          var intentUri = toAndroidIntent(filledTarget, stayBase, Boolean(isManualTap));
+          if (intentUri) {
+            window.location.href = intentUri;
+          } else {
+            openOutsideKakao();
+          }
           return;
         }
 
         if (isIOS) {
-          window.location.href = APP_SCHEME + "://" + appPath;
-          setTimeout(function () {
-            if (!appOpened && !document.hidden) {
-              openExternalBrowser();
-            }
-          }, 1500);
+          var iosUri = /^intent:\/\//i.test(filledTarget)
+            ? intentToIosScheme(filledTarget)
+            : filledTarget;
+
+          if (iosUri && !/^https?:\/\//i.test(iosUri)) {
+            window.location.href = iosUri;
+            setTimeout(function () {
+              if (!appOpened && !document.hidden) {
+                openOutsideKakao();
+              }
+            }, 1300);
+          } else {
+            openOutsideKakao();
+          }
         }
       }
 
-      document.getElementById("btnApp").addEventListener("click", launchApp);
-      document.getElementById("btnWeb").addEventListener("click", openExternalBrowser);
+      document.getElementById("btnApp").addEventListener("click", function () {
+        launchApp(true);
+      });
+      document.getElementById("btnExt").addEventListener("click", function () {
+        openOutsideKakao();
+      });
 
-      launchApp();
+      // 최초 진입 시 1차 커스텀 스킴 실행 -> 스킴 불일치로 stay=1 복귀 시 즉시 카톡 인앱 탈출 실행
+      if (!isStay) {
+        launchApp(false);
+      } else {
+        openOutsideKakao();
+      }
     })();
   </script>
 </body>
